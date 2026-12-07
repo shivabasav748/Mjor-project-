@@ -3596,6 +3596,16 @@ Report synthesized by AURA Deterministic Market Intelligence Engine.
         window.renderDashboard = function (d) {
           _origRender(d);
           try { miRenderWorkspace(d); } catch (e) { console.error("MI workspace render failed:", e); }
+          import("../js/feature-activity.js").then(function (activityModule) {
+            return activityModule.recordFeatureActivity({
+              featureKey: "market-intelligence",
+              title: "Market intelligence report generated",
+              summary: (d.inputs.startupName || "Startup") + " market opportunity score: " + d.score + "/100 (illustrative).",
+              score: d.score
+            });
+          }).catch(function (error) {
+            console.error("Unable to save market intelligence activity:", error);
+          });
         };
       }
       if (typeof window.generateMarketIntelligence === "function") {

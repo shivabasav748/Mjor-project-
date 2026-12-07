@@ -15,17 +15,86 @@ export default function Dashboard() {
   const [active,    setActive]    = useState(null)
   const [uploading, setUploading] = useState(false)
   const [activeTab, setActiveTab] = useState(0) // 0 = line, 1 = bar, 2 = table
+  const [workspace, setWorkspace] = useState({ company: null, documents: [], messages: [] })
+  const [summaryError, setSummaryError] = useState('')
+  const [lastUpdated, setLastUpdated] = useState(null)
   const fileInputRef = useRef(null)
+  const activeDatasetIdRef = useRef(null)
+  const latestDatasetIdRef = useRef(null)
 
   useEffect(() => {
-    api.listDatasets(companyId).then((data) => {
-      setDatasets(data)
-      if (data.length > 0) loadDataset(data[data.length - 1].id)
-    })
+    let mounted = true
+    let refreshInFlight = false
+    activeDatasetIdRef.current = null
+    latestDatasetIdRef.current = null
+    setWorkspace({ company: null, documents: [], messages: [] })
+    setDatasets([])
+    setActive(null)
+
+    async function refreshWorkspace() {
+      if (refreshInFlight) return
+      refreshInFlight = true
+
+      try {
+        const [company, datasetList, documents, messages] = await Promise.all([
+          api.getCompany(companyId),
+          api.listDatasets(companyId),
+          api.listDocuments(companyId),
+          api.chatHistory(companyId),
+        ])
+
+        if (!mounted) return
+
+        setWorkspace({ company, documents, messages })
+        setDatasets(datasetList)
+        setSummaryError('')
+        setLastUpdated(new Date())
+
+        const previousLatestId = latestDatasetIdRef.current
+        const latestDataset = datasetList[datasetList.length - 1]
+        const latestDatasetId = latestDataset?.id ?? null
+        const shouldSelectLatest = latestDatasetId && (
+          !activeDatasetIdRef.current ||
+          (activeDatasetIdRef.current === previousLatestId && latestDatasetId !== previousLatestId)
+        )
+        latestDatasetIdRef.current = latestDatasetId
+
+        if (shouldSelectLatest) {
+          const latestData = await api.getDataset(companyId, latestDatasetId)
+          if (mounted) {
+            activeDatasetIdRef.current = latestData.id
+            setActive(latestData)
+            setActiveTab(0)
+          }
+        }
+      } catch (err) {
+        if (mounted) {
+          setSummaryError(err.message || 'Unable to refresh workspace activity.')
+        }
+        console.error('Dashboard refresh failed:', err)
+      } finally {
+        refreshInFlight = false
+      }
+    }
+
+    function refreshWhenVisible() {
+      if (document.visibilityState === 'visible') refreshWorkspace()
+    }
+
+    refreshWorkspace()
+    const refreshTimer = window.setInterval(refreshWorkspace, 15000)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+
+    return () => {
+      mounted = false
+      window.clearInterval(refreshTimer)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
   }, [companyId])
 
   async function loadDataset(id) {
     const data = await api.getDataset(companyId, id)
+    activeDatasetIdRef.current = data.id
     setActive(data)
     setActiveTab(0)
   }
@@ -38,7 +107,7 @@ export default function Dashboard() {
       const result = await api.uploadDataset(companyId, file)
       const list   = await api.listDatasets(companyId)
       setDatasets(list)
-      loadDataset(result.id)
+      await loadDataset(result.id)
     } catch (err) {
       alert(err.message)
     } finally {
@@ -59,6 +128,8 @@ export default function Dashboard() {
     color: 'var(--text-primary)',
     fontSize: 12,
   }
+  const userMessages = workspace.messages.filter((message) => message.role === 'user')
+  const latestUserMessage = userMessages[userMessages.length - 1]
 
   return (
     <AppShell>
@@ -102,6 +173,62 @@ export default function Dashboard() {
         </div>
 
         <div className="divider-gold mt-4 mb-8" />
+
+        {/* Live company activity from persisted backend features */}
+        <section className="card mb-6" aria-live="polite">
+          <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
+            <div>
+              <p className="section-label mb-1">Live workspace activity</p>
+              <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {workspace.company?.name || 'Company workspace'}
+                {workspace.company?.industry ? ` · ${workspace.company.industry}` : ''}
+              </p>
+            </div>
+            <span className="text-2xs" style={{ color: 'var(--text-muted)' }}>
+              {lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : 'Syncing…'}
+            </span>
+          </div>
+
+          {summaryError && (
+            <p className="text-xs mb-3" role="alert" style={{ color: 'var(--danger, #E8615A)' }}>
+              Workspace activity could not refresh: {summaryError}
+            </p>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-xl p-4" style={{ background: 'var(--bg-elevated)' }}>
+              <p className="text-2xs uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Co-founder chat</p>
+              <p className="font-display font-bold text-xl" style={{ color: 'var(--text-primary)' }}>
+                {userMessages.length}
+              </p>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>messages sent</p>
+            </div>
+            <div className="rounded-xl p-4" style={{ background: 'var(--bg-elevated)' }}>
+              <p className="text-2xs uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Knowledge base</p>
+              <p className="font-display font-bold text-xl" style={{ color: 'var(--text-primary)' }}>
+                {workspace.documents.length}
+              </p>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>documents uploaded</p>
+            </div>
+            <div className="rounded-xl p-4" style={{ background: 'var(--bg-elevated)' }}>
+              <p className="text-2xs uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Metrics</p>
+              <p className="font-display font-bold text-xl" style={{ color: 'var(--text-primary)' }}>
+                {datasets.length}
+              </p>
+              <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+                {datasets.length ? `CSV files · latest: ${datasets[datasets.length - 1].filename}` : 'CSV files uploaded'}
+              </p>
+            </div>
+          </div>
+
+          {latestUserMessage && (
+            <p className="text-xs mt-4 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              Latest chat: {latestUserMessage.content.length > 240
+                ? `${latestUserMessage.content.slice(0, 240)}…`
+                : latestUserMessage.content}
+            </p>
+          )}
+        </section>
 
         {/* Empty state */}
         {!active && (

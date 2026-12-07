@@ -1,47 +1,129 @@
 /* =========================================================
    VENTUREIQ — VIABILITY SCORE JAVASCRIPT
+   ---------------------------------------------------------
    Handles:
+   - Startup viability form validation
+   - FastAPI prediction
+   - Result rendering
+   - Score animation
+   - Individual assessment factors
    - Sidebar
    - Theme
-   - Score animation
    - Re-analysis
    - Navigation
    - Notifications
    - Search
    - User menu
-   - Next step
 ========================================================= */
 
+import { recordFeatureActivity } from "./feature-activity.js";
+
 document.addEventListener("DOMContentLoaded", () => {
+
+    console.log("VentureIQ Viability Score initialized successfully.");
+
 
     /* =====================================================
        ELEMENTS
     ===================================================== */
 
-    const sidebar = document.getElementById("sidebar");
-    const mobileMenu = document.getElementById("mobileMenu");
-    const sidebarOverlay = document.getElementById("sidebarOverlay");
+    const sidebar =
+        document.getElementById("sidebar");
 
-    const themeToggle = document.getElementById("themeToggle");
+    const mobileMenu =
+        document.getElementById("mobileMenu");
 
-    const reanalyzeButton = document.getElementById("reanalyzeButton");
-    const nextStepButton = document.getElementById("nextStepButton");
+    const sidebarOverlay =
+        document.getElementById("sidebarOverlay");
 
-    const searchButton = document.getElementById("searchButton");
+    const themeToggle =
+        document.getElementById("themeToggle");
+
+    const reanalyzeButton =
+        document.getElementById("reanalyzeButton");
+
+    const nextStepButton =
+        document.getElementById("nextStepButton");
+
+    const searchButton =
+        document.getElementById("searchButton");
+
     const notificationButton =
         document.getElementById("notificationButton");
 
-    const userMenu = document.getElementById("userMenu");
+    const userMenu =
+        document.getElementById("userMenu");
 
-    const scoreValue = document.getElementById("scoreValue");
-    const scoreProgress = document.getElementById("scoreProgress");
+    const viabilityForm =
+        document.getElementById("viabilityForm");
+
+    const calculateButton =
+        document.getElementById("calculateButton");
+
+    const formMessage =
+        document.getElementById("formMessage");
+
+    const analysisResults =
+        document.getElementById("analysisResults");
+
+    const decisionResult =
+        document.getElementById("decisionResult");
+
+    const scoreValue =
+        document.getElementById("scoreValue");
+
+    const scoreProgress =
+        document.getElementById("scoreProgress");
+
+    const successProbability =
+        document.getElementById("successProbability");
+
+    const scoreBadge =
+        document.getElementById("scoreBadge");
+
+    const scoreHeadline =
+        document.getElementById("scoreHeadline");
+
+    const scoreDescription =
+        document.getElementById("scoreDescription");
+
+    const summaryTitle =
+        document.getElementById("summaryTitle");
+
+    const summaryDescription =
+        document.getElementById("summaryDescription");
+
+    const factorsGrid =
+        document.getElementById("factorsGrid");
+
+    const decisionTitle =
+        document.getElementById("decisionTitle");
+
+    const decisionDescription =
+        document.getElementById("decisionDescription");
+
+
+    /* =====================================================
+       API CONFIGURATION
+    ===================================================== */
+
+    const API_BASE_URL =
+        "http://127.0.0.1:8000";
+
+    const VIABILITY_API_URL =
+        `${API_BASE_URL}/api/viability/predict`;
+
+    console.log(
+        "Viability API:",
+        VIABILITY_API_URL
+    );
 
 
     /* =====================================================
        SCORE CONFIGURATION
     ===================================================== */
 
-    const currentScore = 82;
+    let currentScore = 0;
 
     const scoreRadius = 76;
 
@@ -56,14 +138,535 @@ document.addEventListener("DOMContentLoaded", () => {
     if (scoreProgress) {
 
         scoreProgress.style.strokeDasharray =
-            circumference;
+            `${circumference}`;
 
         scoreProgress.style.strokeDashoffset =
-            circumference;
+            `${circumference}`;
 
-        setTimeout(() => {
-            animateScore(currentScore);
-        }, 400);
+    }
+
+
+    /* =====================================================
+       FORM MESSAGE
+    ===================================================== */
+
+    function setFormMessage(
+        message,
+        type = "error"
+    ) {
+
+        if (!formMessage) return;
+
+        formMessage.textContent =
+            message;
+
+        formMessage.className =
+            `form-message ${type}`;
+
+    }
+
+
+    /* =====================================================
+       GET FORM VALUE
+    ===================================================== */
+
+    function getFieldValue(name) {
+
+        const field =
+            viabilityForm?.querySelector(
+                `[name="${name}"]`
+            );
+
+        if (!field) {
+
+            console.error(
+                `VentureIQ: Field not found: ${name}`
+            );
+
+            return null;
+
+        }
+
+        return field.value.trim();
+
+    }
+
+
+    /* =====================================================
+       REQUIRED FIELD VALIDATION
+    ===================================================== */
+
+    function validateRequiredFields() {
+
+        if (!viabilityForm) {
+
+            return {
+                valid: false,
+                message:
+                    "Viability form was not found."
+            };
+
+        }
+
+
+        const requiredFields = [
+
+            "category_code",
+
+            "is_top500",
+
+            "funding_total_usd",
+
+            "funding_rounds",
+
+            "avg_participants",
+
+            "relationships",
+
+            "age_first_funding_year",
+
+            "age_last_funding_year",
+
+            "age_first_milestone_year",
+
+            "age_last_milestone_year",
+
+            "milestones"
+
+        ];
+
+
+        for (
+            const fieldName
+            of requiredFields
+        ) {
+
+            const field =
+                viabilityForm.querySelector(
+                    `[name="${fieldName}"]`
+                );
+
+
+            if (!field) {
+
+                console.error(
+                    `Missing form field: ${fieldName}`
+                );
+
+                return {
+                    valid: false,
+                    message:
+                        `Form configuration error: ${fieldName} field is missing.`
+                };
+
+            }
+
+
+            const value =
+                field.value.trim();
+
+
+            if (!value) {
+
+                field.focus();
+
+                return {
+                    valid: false,
+                    message:
+                        `Please complete the "${getReadableFieldName(fieldName)}" field.`
+                };
+
+            }
+
+        }
+
+
+        return {
+            valid: true,
+            message: ""
+        };
+
+    }
+
+
+    /* =====================================================
+       READABLE FIELD NAMES
+    ===================================================== */
+
+    function getReadableFieldName(fieldName) {
+
+        const names = {
+
+            category_code:
+                "Startup category",
+
+            is_top500:
+                "Top startup recognition",
+
+            funding_total_usd:
+                "Total funding raised",
+
+            funding_rounds:
+                "Funding rounds",
+
+            avg_participants:
+                "Average funding participants",
+
+            relationships:
+                "Business relationships",
+
+            age_first_funding_year:
+                "Age at first funding",
+
+            age_last_funding_year:
+                "Age at latest funding",
+
+            age_first_milestone_year:
+                "Age at first milestone",
+
+            age_last_milestone_year:
+                "Age at latest milestone",
+
+            milestones:
+                "Milestones achieved",
+
+            has_VC:
+                "VC investment",
+
+            has_angel:
+                "Angel investment",
+
+            has_roundA:
+                "Series A",
+
+            has_roundB:
+                "Series B",
+
+            has_roundC:
+                "Series C",
+
+            has_roundD:
+                "Series D",
+
+            avg_participants:
+                "Average funding participants",
+
+            is_top500:
+                "Top startup recognition"
+
+        };
+
+
+        return (
+            names[fieldName] ||
+            fieldName
+        );
+
+    }
+
+
+    /* =====================================================
+       NUMBER VALIDATION
+    ===================================================== */
+
+    function validateNumber(
+        fieldName,
+        minimum = 0
+    ) {
+
+        const field =
+            viabilityForm?.querySelector(
+                `[name="${fieldName}"]`
+            );
+
+        if (!field) {
+
+            return {
+                valid: false,
+                message:
+                    `${fieldName} field is missing.`
+            };
+
+        }
+
+
+        const value =
+            Number(field.value);
+
+
+        if (!Number.isFinite(value)) {
+
+            field.focus();
+
+            return {
+                valid: false,
+                message:
+                    `Please enter a valid number for "${getReadableFieldName(fieldName)}".`
+            };
+
+        }
+
+
+        if (value < minimum) {
+
+            field.focus();
+
+            return {
+                valid: false,
+                message:
+                    `"${getReadableFieldName(fieldName)}" cannot be negative.`
+            };
+
+        }
+
+
+        return {
+            valid: true,
+            value
+        };
+
+    }
+
+
+    /* =====================================================
+       COLLECT PAYLOAD
+    ===================================================== */
+
+    function collectPayload() {
+
+        const payload = {
+
+            category_code:
+                getFieldValue(
+                    "category_code"
+                ),
+
+            is_top500:
+                Number(
+                    getFieldValue(
+                        "is_top500"
+                    )
+                ),
+
+            funding_total_usd:
+                Number(
+                    getFieldValue(
+                        "funding_total_usd"
+                    )
+                ),
+
+            funding_rounds:
+                Number(
+                    getFieldValue(
+                        "funding_rounds"
+                    )
+                ),
+
+            avg_participants:
+                Number(
+                    getFieldValue(
+                        "avg_participants"
+                    )
+                ),
+
+            relationships:
+                Number(
+                    getFieldValue(
+                        "relationships"
+                    )
+                ),
+
+            age_first_funding_year:
+                Number(
+                    getFieldValue(
+                        "age_first_funding_year"
+                    )
+                ),
+
+            age_last_funding_year:
+                Number(
+                    getFieldValue(
+                        "age_last_funding_year"
+                    )
+                ),
+
+            age_first_milestone_year:
+                Number(
+                    getFieldValue(
+                        "age_first_milestone_year"
+                    )
+                ),
+
+            age_last_milestone_year:
+                Number(
+                    getFieldValue(
+                        "age_last_milestone_year"
+                    )
+                ),
+
+            milestones:
+                Number(
+                    getFieldValue(
+                        "milestones"
+                    )
+                ),
+
+            has_VC:
+                viabilityForm.querySelector(
+                    '[name="has_VC"]'
+                )?.checked
+                    ? 1
+                    : 0,
+
+            has_angel:
+                viabilityForm.querySelector(
+                    '[name="has_angel"]'
+                )?.checked
+                    ? 1
+                    : 0,
+
+            has_roundA:
+                viabilityForm.querySelector(
+                    '[name="has_roundA"]'
+                )?.checked
+                    ? 1
+                    : 0,
+
+            has_roundB:
+                viabilityForm.querySelector(
+                    '[name="has_roundB"]'
+                )?.checked
+                    ? 1
+                    : 0,
+
+            has_roundC:
+                viabilityForm.querySelector(
+                    '[name="has_roundC"]'
+                )?.checked
+                    ? 1
+                    : 0,
+
+            has_roundD:
+                viabilityForm.querySelector(
+                    '[name="has_roundD"]'
+                )?.checked
+                    ? 1
+                    : 0
+
+        };
+
+
+        return payload;
+
+    }
+
+
+    /* =====================================================
+       VALIDATE PAYLOAD
+    ===================================================== */
+
+    function validatePayload(payload) {
+
+        const numericFields = [
+
+            "is_top500",
+
+            "funding_total_usd",
+
+            "funding_rounds",
+
+            "avg_participants",
+
+            "relationships",
+
+            "age_first_funding_year",
+
+            "age_last_funding_year",
+
+            "age_first_milestone_year",
+
+            "age_last_milestone_year",
+
+            "milestones",
+
+            "has_VC",
+
+            "has_angel",
+
+            "has_roundA",
+
+            "has_roundB",
+
+            "has_roundC",
+
+            "has_roundD"
+
+        ];
+
+
+        if (!payload.category_code) {
+
+            return {
+                valid: false,
+                message:
+                    "Please select a startup category."
+            };
+
+        }
+
+
+        if (
+            payload.is_top500 !== 0 &&
+            payload.is_top500 !== 1
+        ) {
+
+            return {
+                valid: false,
+                message:
+                    "Please select whether your startup has top startup recognition."
+            };
+
+        }
+
+
+        for (
+            const field
+            of numericFields
+        ) {
+
+            const value =
+                payload[field];
+
+
+            if (
+                !Number.isFinite(value)
+            ) {
+
+                return {
+                    valid: false,
+                    message:
+                        `Please enter a valid value for "${getReadableFieldName(field)}".`
+                };
+
+            }
+
+
+            if (value < 0) {
+
+                return {
+                    valid: false,
+                    message:
+                        `"${getReadableFieldName(field)}" cannot be negative.`
+                };
+
+            }
+
+        }
+
+
+        return {
+            valid: true
+        };
 
     }
 
@@ -74,59 +677,1269 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function animateScore(targetScore) {
 
-        if (!scoreValue || !scoreProgress) return;
+        if (
+            !scoreValue ||
+            !scoreProgress
+        ) {
 
-        let current = 0;
+            return;
+
+        }
+
+
+        const numericTarget =
+            Math.max(
+                0,
+                Math.min(
+                    100,
+                    Number(targetScore) || 0
+                )
+            );
+
 
         const duration = 1200;
 
-        const startTime = performance.now();
+        const startTime =
+            performance.now();
+
 
         function updateScore(currentTime) {
 
             const elapsed =
-                currentTime - startTime;
+                currentTime -
+                startTime;
+
 
             const progress =
-                Math.min(elapsed / duration, 1);
+                Math.min(
+                    elapsed /
+                    duration,
+                    1
+                );
 
-            /*
-             * Ease-out animation
-             */
+
             const eased =
-                1 - Math.pow(1 - progress, 3);
+                1 -
+                Math.pow(
+                    1 - progress,
+                    3
+                );
 
-            current =
-                Math.round(targetScore * eased);
 
-            scoreValue.textContent = current;
+            const current =
+                numericTarget *
+                eased;
 
 
-            /*
-             * Circle progress
-             */
+            scoreValue.textContent =
+                Math.round(current);
+
+
             const offset =
                 circumference -
-                (current / 100) * circumference;
+                (
+                    current /
+                    100
+                ) *
+                circumference;
+
 
             scoreProgress.style.strokeDashoffset =
-                offset;
+                `${offset}`;
 
 
-            if (progress < 1) {
+            if (
+                progress < 1
+            ) {
 
-                requestAnimationFrame(updateScore);
+                requestAnimationFrame(
+                    updateScore
+                );
 
             } else {
 
                 scoreValue.textContent =
-                    targetScore;
+                    numericTarget.toFixed(0);
 
             }
 
         }
 
-        requestAnimationFrame(updateScore);
+
+        requestAnimationFrame(
+            updateScore
+        );
+
+    }
+
+
+    /* =====================================================
+       ESCAPE HTML
+    ===================================================== */
+
+    function escapeHTML(value) {
+
+        return String(value ?? "")
+            .replace(
+                /&/g,
+                "&amp;"
+            )
+            .replace(
+                /</g,
+                "&lt;"
+            )
+            .replace(
+                />/g,
+                "&gt;"
+            )
+            .replace(
+                /"/g,
+                "&quot;"
+            )
+            .replace(
+                /'/g,
+                "&#039;"
+            );
+
+    }
+
+
+    /* =====================================================
+       FORMAT FACTOR IMPACT
+    ===================================================== */
+
+    function formatFactorImpact(
+        impact
+    ) {
+
+        const numericImpact =
+            Number(impact);
+
+
+        if (
+            !Number.isFinite(
+                numericImpact
+            )
+        ) {
+
+            return "0.00%";
+
+        }
+
+
+        /*
+         * The API returns SHAP impact values
+         * such as:
+         *
+         *  0.1316
+         * -0.0152
+         *
+         * We display them as percentage-point
+         * contributions:
+         *
+         *  0.1316  -> +13.16%
+         * -0.0152  -> -1.52%
+         */
+
+        const percentage =
+            numericImpact *
+            100;
+
+
+        return (
+            percentage > 0
+                ? `+${percentage.toFixed(2)}%`
+                : `${percentage.toFixed(2)}%`
+        );
+
+    }
+
+
+    /* =====================================================
+       CREATE FACTOR CARD
+    ===================================================== */
+
+    function createFactorCard(
+        item,
+        direction
+    ) {
+
+        const impact =
+            Number(
+                item?.impact
+            ) || 0;
+
+
+        const label =
+            item?.label ||
+            item?.feature ||
+            "Assessment factor";
+
+
+        const isPositive =
+            direction === "positive";
+
+
+        const icon =
+            isPositive
+                ? "fa-check"
+                : "fa-exclamation";
+
+
+        const impactText =
+            formatFactorImpact(
+                impact
+            );
+
+
+        const safeLabel =
+            escapeHTML(
+                label
+            );
+
+
+        const explanation =
+            isPositive
+                ? "This factor supports the estimated success potential."
+                : "This factor is an area that may need attention.";
+
+
+        const safeExplanation =
+            escapeHTML(
+                explanation
+            );
+
+
+        return `
+
+            <div
+                class="factor-card ${direction}"
+                data-impact="${impact}"
+            >
+
+                <div class="factor-header">
+
+                    <div
+                        class="factor-icon ${direction}"
+                    >
+
+                        <i
+                            class="fa-solid ${icon}"
+                        ></i>
+
+                    </div>
+
+
+                    <div
+                        class="factor-content"
+                    >
+
+                        <strong>
+                            ${safeLabel}
+                        </strong>
+
+                        <span>
+                            ${
+                                isPositive
+                                    ? "Positive factor"
+                                    : "Needs attention"
+                            }
+                        </span>
+
+                    </div>
+
+
+                    <b
+                        class="factor-impact ${direction}"
+                    >
+                        ${impactText}
+                    </b>
+
+                </div>
+
+
+                <div
+                    class="factor-bar"
+                    aria-hidden="true"
+                >
+
+                    <span
+                        style="width:${Math.min(
+                            Math.max(
+                                Math.abs(
+                                    impact
+                                ) * 100,
+                                8
+                            ),
+                            100
+                        )}%;"
+                    ></span>
+
+                </div>
+
+
+                <p>
+                    ${safeExplanation}
+                </p>
+
+            </div>
+
+        `;
+
+    }
+
+
+    /* =====================================================
+       RENDER FACTORS
+    ===================================================== */
+
+    function renderFactors(
+        positiveFactors = [],
+        negativeFactors = []
+    ) {
+
+        if (!factorsGrid) {
+
+            return;
+
+        }
+
+
+        const positive =
+            Array.isArray(
+                positiveFactors
+            )
+                ? positiveFactors
+                : [];
+
+
+        const negative =
+            Array.isArray(
+                negativeFactors
+            )
+                ? negativeFactors
+                : [];
+
+
+        /*
+         * Show the strongest positive and
+         * negative factors separately.
+         */
+
+        const topPositive =
+            positive
+                .filter(
+                    item =>
+                        Number(
+                            item?.impact
+                        ) > 0
+                )
+                .slice(
+                    0,
+                    5
+                );
+
+
+        const topNegative =
+            negative
+                .filter(
+                    item =>
+                        Number(
+                            item?.impact
+                        ) < 0
+                )
+                .slice(
+                    0,
+                    5
+                );
+
+
+        /*
+         * If no factor information exists,
+         * keep the existing HTML cards.
+         */
+
+        if (
+            !topPositive.length &&
+            !topNegative.length
+        ) {
+
+            console.log(
+                "No assessment factor details returned."
+            );
+
+            return;
+
+        }
+
+
+        let html = "";
+
+
+        /* ---------------------------------------------
+           POSITIVE FACTORS
+        --------------------------------------------- */
+
+        if (
+            topPositive.length
+        ) {
+
+            html += `
+
+                <div class="factor-group positive-group">
+
+                    <div class="factor-group-title">
+
+                        <span class="factor-group-icon positive">
+
+                            <i class="fa-solid fa-arrow-trend-up"></i>
+
+                        </span>
+
+                        <div>
+
+                            <strong>
+                                Positive factors
+                            </strong>
+
+                            <span>
+                                Signals supporting this assessment
+                            </span>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="factor-group-list">
+
+                        ${
+                            topPositive
+                                .map(
+                                    item =>
+                                        createFactorCard(
+                                            item,
+                                            "positive"
+                                        )
+                                )
+                                .join("")
+                        }
+
+                    </div>
+
+                </div>
+
+            `;
+
+        }
+
+
+        /* ---------------------------------------------
+           NEGATIVE FACTORS
+        --------------------------------------------- */
+
+        if (
+            topNegative.length
+        ) {
+
+            html += `
+
+                <div class="factor-group negative-group">
+
+                    <div class="factor-group-title">
+
+                        <span class="factor-group-icon negative">
+
+                            <i class="fa-solid fa-arrow-trend-down"></i>
+
+                        </span>
+
+                        <div>
+
+                            <strong>
+                                Factors needing attention
+                            </strong>
+
+                            <span>
+                                Signals that may reduce the assessment
+                            </span>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="factor-group-list">
+
+                        ${
+                            topNegative
+                                .map(
+                                    item =>
+                                        createFactorCard(
+                                            item,
+                                            "negative"
+                                        )
+                                )
+                                .join("")
+                        }
+
+                    </div>
+
+                </div>
+
+            `;
+
+        }
+
+
+        /* ---------------------------------------------
+           INFORMATION NOTE
+        --------------------------------------------- */
+
+        html += `
+
+            <div class="factor-information">
+
+                <div class="factor-information-icon">
+
+                    <i class="fa-solid fa-circle-info"></i>
+
+                </div>
+
+                <p>
+                    These factors show which inputs influenced this individual assessment.
+                </p>
+
+            </div>
+
+        `;
+
+
+        factorsGrid.innerHTML =
+            html;
+
+
+        /*
+         * Reconnect click interaction
+         * because the cards were recreated.
+         */
+
+        setupFactorCards();
+
+    }
+
+
+    /* =====================================================
+       RENDER RESULT
+    ===================================================== */
+
+    function renderResult(result) {
+
+        console.log(
+            "VentureIQ assessment result:",
+            result
+        );
+
+
+        if (!result) {
+
+            throw new Error(
+                "The viability service returned an empty response."
+            );
+
+        }
+
+
+        if (
+            result.viability_score === undefined ||
+            result.success_probability === undefined
+        ) {
+
+            console.error(
+                "Unexpected API response:",
+                result
+            );
+
+
+            throw new Error(
+                "The assessment response does not contain a viability score."
+            );
+
+        }
+
+
+        /* ---------------------------------------------
+           SCORE
+        --------------------------------------------- */
+
+        currentScore =
+            Math.max(
+                0,
+                Math.min(
+                    100,
+                    Number(
+                        result.viability_score
+                    ) || 0
+                )
+            );
+
+
+        /* ---------------------------------------------
+           PROBABILITY
+        --------------------------------------------- */
+
+        let probability =
+            Number(
+                result.success_probability
+            );
+
+
+        /*
+         * Backend normally returns:
+         *
+         * 0.85
+         *
+         * Convert to:
+         *
+         * 85.0%
+         */
+
+        if (
+            Number.isFinite(
+                probability
+            )
+        ) {
+
+            if (
+                probability <= 1
+            ) {
+
+                probability *= 100;
+
+            }
+
+        } else {
+
+            probability = 0;
+
+        }
+
+
+        probability =
+            Math.max(
+                0,
+                Math.min(
+                    100,
+                    probability
+                )
+            );
+
+
+        /* ---------------------------------------------
+           RATING
+        --------------------------------------------- */
+
+        let rating;
+
+        if (
+            currentScore >= 75
+        ) {
+
+            rating =
+                "High Viability";
+
+        } else if (
+            currentScore >= 50
+        ) {
+
+            rating =
+                "Moderate Viability";
+
+        } else {
+
+            rating =
+                "Needs Attention";
+
+        }
+
+
+        /* ---------------------------------------------
+           SCORE VALUE
+        --------------------------------------------- */
+
+        if (scoreValue) {
+
+            scoreValue.textContent =
+                "0";
+
+        }
+
+
+        /* ---------------------------------------------
+           SUCCESS PROBABILITY
+        --------------------------------------------- */
+
+        if (successProbability) {
+
+            successProbability.textContent =
+                `${probability.toFixed(1)}%`;
+
+        }
+
+
+        /* ---------------------------------------------
+           SCORE BADGE
+        --------------------------------------------- */
+
+        if (scoreBadge) {
+
+            scoreBadge.textContent =
+                rating.toUpperCase();
+
+        }
+
+
+        /* ---------------------------------------------
+           SCORE HEADLINE
+        --------------------------------------------- */
+
+        if (scoreHeadline) {
+
+            scoreHeadline.textContent =
+                rating;
+
+        }
+
+
+        /* ---------------------------------------------
+           SCORE DESCRIPTION
+        --------------------------------------------- */
+
+        if (scoreDescription) {
+
+            scoreDescription.textContent =
+                "VentureIQ estimates startup success potential from patterns observed in historical startup data.";
+
+        }
+
+
+        /* ---------------------------------------------
+           SUMMARY
+        --------------------------------------------- */
+
+        if (summaryTitle) {
+
+            summaryTitle.textContent =
+                "Why this score?";
+
+        }
+
+
+        if (summaryDescription) {
+
+            summaryDescription.textContent =
+                "The assessment highlights the inputs that most influenced your individual startup signal.";
+
+        }
+
+
+        /* ---------------------------------------------
+           DECISION
+        --------------------------------------------- */
+
+        if (decisionTitle) {
+
+            if (
+                currentScore >= 75
+            ) {
+
+                decisionTitle.textContent =
+                    "Strong signal — continue with focused validation.";
+
+            } else if (
+                currentScore >= 50
+            ) {
+
+                decisionTitle.textContent =
+                    "Moderate signal — strengthen the areas needing attention.";
+
+            } else {
+
+                decisionTitle.textContent =
+                    "Use this signal to focus your next validation steps.";
+
+            }
+
+        }
+
+
+        if (decisionDescription) {
+
+            decisionDescription.textContent =
+                "This assessment is based on historical startup patterns and should support your decision-making alongside market research and founder judgment.";
+
+        }
+
+
+        /* ---------------------------------------------
+           FACTORS
+        --------------------------------------------- */
+
+        renderFactors(
+            result.positive_factors,
+            result.negative_factors
+        );
+
+
+        /* ---------------------------------------------
+           SHOW RESULTS
+        --------------------------------------------- */
+
+        if (analysisResults) {
+
+            analysisResults.classList.remove(
+                "is-hidden"
+            );
+
+        }
+
+
+        if (decisionResult) {
+
+            decisionResult.classList.remove(
+                "is-hidden"
+            );
+
+        }
+
+
+        /* ---------------------------------------------
+           SCORE CIRCLE
+        --------------------------------------------- */
+
+        if (scoreProgress) {
+
+            scoreProgress.style.strokeDashoffset =
+                `${circumference}`;
+
+            animateScore(
+                currentScore
+            );
+
+        }
+
+
+        /* ---------------------------------------------
+           SCROLL TO RESULT
+        --------------------------------------------- */
+
+        setTimeout(
+            () => {
+
+                if (analysisResults) {
+
+                    analysisResults.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start"
+                    });
+
+                }
+
+            },
+            150
+        );
+
+    }
+
+
+    /* =====================================================
+       CALCULATE VIABILITY
+    ===================================================== */
+
+    if (viabilityForm) {
+
+        viabilityForm.addEventListener(
+            "submit",
+            async event => {
+
+                event.preventDefault();
+
+                event.stopPropagation();
+
+
+                console.log(
+                    "VentureIQ: Calculate button clicked."
+                );
+
+
+                setFormMessage(
+                    "",
+                    ""
+                );
+
+
+                /* -----------------------------------------
+                   REQUIRED FIELD CHECK
+                ----------------------------------------- */
+
+                const requiredCheck =
+                    validateRequiredFields();
+
+
+                if (
+                    !requiredCheck.valid
+                ) {
+
+                    console.warn(
+                        "Form validation failed:",
+                        requiredCheck.message
+                    );
+
+
+                    setFormMessage(
+                        requiredCheck.message,
+                        "error"
+                    );
+
+
+                    return;
+
+                }
+
+
+                /* -----------------------------------------
+                   PAYLOAD
+                ----------------------------------------- */
+
+                const payload =
+                    collectPayload();
+
+
+                console.log(
+                    "VentureIQ assessment payload:",
+                    payload
+                );
+
+
+                /* -----------------------------------------
+                   PAYLOAD VALIDATION
+                ----------------------------------------- */
+
+                const payloadCheck =
+                    validatePayload(
+                        payload
+                    );
+
+
+                if (
+                    !payloadCheck.valid
+                ) {
+
+                    console.warn(
+                        "Payload validation failed:",
+                        payloadCheck.message
+                    );
+
+
+                    setFormMessage(
+                        payloadCheck.message,
+                        "error"
+                    );
+
+
+                    return;
+
+                }
+
+
+                /* -----------------------------------------
+                   LOADING STATE
+                ----------------------------------------- */
+
+                if (calculateButton) {
+
+                    calculateButton.disabled =
+                        true;
+
+                    calculateButton.classList.add(
+                        "loading"
+                    );
+
+                    calculateButton.innerHTML = `
+                        <i class="fa-solid fa-spinner fa-spin"></i>
+                        Calculating...
+                    `;
+
+                }
+
+
+                setFormMessage(
+                    "Calculating your assessment...",
+                    "loading"
+                );
+
+
+                try {
+
+                    console.log(
+                        "Sending assessment request to:",
+                        VIABILITY_API_URL
+                    );
+
+
+                    /* -------------------------------------
+                       API REQUEST
+                    ------------------------------------- */
+
+                    const response =
+                        await fetch(
+                            VIABILITY_API_URL,
+                            {
+                                method: "POST",
+
+                                headers: {
+
+                                    "Content-Type":
+                                        "application/json",
+
+                                    "Accept":
+                                        "application/json"
+
+                                },
+
+                                body:
+                                    JSON.stringify(
+                                        payload
+                                    )
+
+                            }
+                        );
+
+
+                    console.log(
+                        "VentureIQ API status:",
+                        response.status
+                    );
+
+
+                    /* -------------------------------------
+                       READ RESPONSE
+                    ------------------------------------- */
+
+                    const responseText =
+                        await response.text();
+
+
+                    console.log(
+                        "VentureIQ raw assessment response:",
+                        responseText
+                    );
+
+
+                    let result;
+
+
+                    try {
+
+                        result =
+                            responseText
+                                ? JSON.parse(
+                                    responseText
+                                )
+                                : {};
+
+                    } catch (
+                        parseError
+                    ) {
+
+                        console.error(
+                            "Failed to parse assessment response:",
+                            parseError
+                        );
+
+
+                        throw new Error(
+                            "The backend returned an invalid response."
+                        );
+
+                    }
+
+
+                    /* -------------------------------------
+                       HTTP ERROR
+                    ------------------------------------- */
+
+                    if (
+                        !response.ok
+                    ) {
+
+                        console.error(
+                            "VentureIQ API error:",
+                            result
+                        );
+
+
+                        let errorMessage =
+                            "The assessment service could not process this request.";
+
+
+                        if (
+                            result.detail
+                        ) {
+
+                            if (
+                                Array.isArray(
+                                    result.detail
+                                )
+                            ) {
+
+                                errorMessage =
+                                    result.detail
+                                        .map(
+                                            error =>
+                                                error.msg ||
+                                                "Invalid field"
+                                        )
+                                        .join(
+                                            " | "
+                                        );
+
+                            } else {
+
+                                errorMessage =
+                                    String(
+                                        result.detail
+                                    );
+
+                            }
+
+                        }
+
+
+                        throw new Error(
+                            errorMessage
+                        );
+
+                    }
+
+
+                    /* -------------------------------------
+                       RENDER RESULT
+                    ------------------------------------- */
+
+                    renderResult(
+                        result
+                    );
+
+                    recordFeatureActivity({
+                        featureKey: "viability",
+                        title: "Viability analysis completed",
+                        summary: `Startup viability score: ${currentScore}/100.`,
+                        score: currentScore
+                    }).catch(error => {
+                        console.error("Unable to save viability activity:", error);
+                    });
+
+
+                    setFormMessage(
+                        "Assessment complete. Your VentureIQ viability score is ready.",
+                        "success"
+                    );
+
+
+                    console.log(
+                        "VentureIQ viability assessment completed successfully."
+                    );
+
+                } catch (
+                    error
+                ) {
+
+                    console.error(
+                        "VentureIQ assessment failed:",
+                        error
+                    );
+
+
+                    let message =
+                        "Unable to calculate the viability score.";
+
+
+                    if (
+                        error &&
+                        error.message
+                    ) {
+
+                        message =
+                            error.message;
+
+                    }
+
+
+                    /* ---------------------------------
+                       CONNECTION ERROR
+                    --------------------------------- */
+
+                    if (
+                        error instanceof
+                            TypeError &&
+                        (
+                            error.message
+                                .toLowerCase()
+                                .includes(
+                                    "fetch"
+                                ) ||
+                            error.message
+                                .toLowerCase()
+                                .includes(
+                                    "network"
+                                )
+                        )
+                    ) {
+
+                        message =
+                            "Cannot connect to the VentureIQ backend. Make sure FastAPI is running on http://127.0.0.1:8000.";
+
+                    }
+
+
+                    setFormMessage(
+                        message,
+                        "error"
+                    );
+
+                } finally {
+
+                    /* ---------------------------------
+                       RESTORE BUTTON
+                    --------------------------------- */
+
+                    if (calculateButton) {
+
+                        calculateButton.disabled =
+                            false;
+
+                        calculateButton.classList.remove(
+                            "loading"
+                        );
+
+                        calculateButton.innerHTML = `
+                            <i class="fa-solid fa-gauge-high"></i>
+                            Calculate Viability Score
+                        `;
+
+                    }
+
+                }
+
+            }
+        );
+
+    } else {
+
+        console.error(
+            "VentureIQ: viabilityForm was not found."
+        );
 
     }
 
@@ -139,13 +1952,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (!sidebar) return;
 
-        sidebar.classList.add("open");
+
+        sidebar.classList.add(
+            "open"
+        );
+
 
         if (sidebarOverlay) {
-            sidebarOverlay.classList.add("active");
+
+            sidebarOverlay.classList.add(
+                "active"
+            );
+
         }
 
-        document.body.style.overflow = "hidden";
+
+        document.body.style.overflow =
+            "hidden";
 
     }
 
@@ -154,32 +1977,49 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (!sidebar) return;
 
-        sidebar.classList.remove("open");
+
+        sidebar.classList.remove(
+            "open"
+        );
+
 
         if (sidebarOverlay) {
-            sidebarOverlay.classList.remove("active");
+
+            sidebarOverlay.classList.remove(
+                "active"
+            );
+
         }
 
-        document.body.style.overflow = "";
+
+        document.body.style.overflow =
+            "";
 
     }
 
 
     if (mobileMenu) {
 
-        mobileMenu.addEventListener("click", () => {
+        mobileMenu.addEventListener(
+            "click",
+            () => {
 
-            if (sidebar.classList.contains("open")) {
+                if (
+                    sidebar?.classList.contains(
+                        "open"
+                    )
+                ) {
 
-                closeSidebar();
+                    closeSidebar();
 
-            } else {
+                } else {
 
-                openSidebar();
+                    openSidebar();
+
+                }
 
             }
-
-        });
+        );
 
     }
 
@@ -195,44 +2035,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
     /* =====================================================
-       CLOSE SIDEBAR AFTER NAVIGATION
-    ===================================================== */
-
-    if (sidebar) {
-
-        const navItems =
-            sidebar.querySelectorAll(".nav-item");
-
-        navItems.forEach(item => {
-
-            item.addEventListener("click", () => {
-
-                if (window.innerWidth <= 900) {
-
-                    closeSidebar();
-
-                }
-
-            });
-
-        });
-
-    }
-
-
-    /* =====================================================
        THEME TOGGLE
     ===================================================== */
 
     const savedTheme =
-        localStorage.getItem("ventureiq-theme");
+        localStorage.getItem(
+            "ventureiq-theme"
+        );
 
 
-    if (savedTheme === "light") {
+    if (
+        savedTheme === "light"
+    ) {
 
-        document.body.classList.add("light-theme");
-
-        updateThemeIcon();
+        document.body.classList.add(
+            "light-theme"
+        );
 
     }
 
@@ -241,8 +2059,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (!themeToggle) return;
 
+
         const icon =
-            themeToggle.querySelector("i");
+            themeToggle.querySelector(
+                "i"
+            );
+
 
         if (!icon) return;
 
@@ -276,32 +2098,38 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
+    updateThemeIcon();
+
+
     if (themeToggle) {
 
-        themeToggle.addEventListener("click", () => {
+        themeToggle.addEventListener(
+            "click",
+            () => {
 
-            document.body.classList.toggle(
-                "light-theme"
-            );
-
-
-            const theme =
-                document.body.classList.contains(
+                document.body.classList.toggle(
                     "light-theme"
-                )
-                    ? "light"
-                    : "dark";
+                );
 
 
-            localStorage.setItem(
-                "ventureiq-theme",
-                theme
-            );
+                const theme =
+                    document.body.classList.contains(
+                        "light-theme"
+                    )
+                        ? "light"
+                        : "dark";
 
 
-            updateThemeIcon();
+                localStorage.setItem(
+                    "ventureiq-theme",
+                    theme
+                );
 
-        });
+
+                updateThemeIcon();
+
+            }
+        );
 
     }
 
@@ -316,19 +2144,14 @@ document.addEventListener("DOMContentLoaded", () => {
             "click",
             () => {
 
-                const icon =
-                    reanalyzeButton.querySelector("i");
-
-
-                /*
-                 * Prevent multiple clicks
-                 */
                 if (
                     reanalyzeButton.classList.contains(
                         "loading"
                     )
                 ) {
+
                     return;
+
                 }
 
 
@@ -337,65 +2160,62 @@ document.addEventListener("DOMContentLoaded", () => {
                 );
 
 
-                if (icon) {
-
-                    icon.classList.add(
-                        "fa-spin"
-                    );
-
-                }
-
-
                 reanalyzeButton.innerHTML = `
                     <i class="fa-solid fa-rotate fa-spin"></i>
                     Analyzing...
                 `;
 
 
-                /*
-                 * Reset score animation
-                 */
                 if (scoreProgress) {
 
                     scoreProgress.style.strokeDashoffset =
-                        circumference;
+                        `${circumference}`;
 
                 }
 
 
                 if (scoreValue) {
 
-                    scoreValue.textContent = "0";
+                    scoreValue.textContent =
+                        "0";
 
                 }
 
 
-                setTimeout(() => {
+                setTimeout(
+                    () => {
 
-                    animateScore(currentScore);
+                        animateScore(
+                            currentScore
+                        );
 
-
-                    reanalyzeButton.innerHTML = `
-                        <i class="fa-solid fa-check"></i>
-                        Analysis Updated
-                    `;
-
-
-                    reanalyzeButton.classList.remove(
-                        "loading"
-                    );
-
-
-                    setTimeout(() => {
 
                         reanalyzeButton.innerHTML = `
-                            <i class="fa-solid fa-rotate"></i>
-                            Re-analyze
+                            <i class="fa-solid fa-check"></i>
+                            Analysis Updated
                         `;
 
-                    }, 1800);
 
-                }, 1500);
+                        reanalyzeButton.classList.remove(
+                            "loading"
+                        );
+
+
+                        setTimeout(
+                            () => {
+
+                                reanalyzeButton.innerHTML = `
+                                    <i class="fa-solid fa-rotate"></i>
+                                    Re-analyze
+                                `;
+
+                            },
+                            1800
+                        );
+
+                    },
+                    1500
+                );
 
             }
         );
@@ -413,9 +2233,6 @@ document.addEventListener("DOMContentLoaded", () => {
             "click",
             () => {
 
-                /*
-                 * Scroll to the score breakdown
-                 */
                 const factorsSection =
                     document.querySelector(
                         ".factors-section"
@@ -432,23 +2249,23 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
 
 
-                /*
-                 * Small visual feedback
-                 */
                 nextStepButton.innerHTML = `
                     Exploring
                     <i class="fa-solid fa-arrow-down"></i>
                 `;
 
 
-                setTimeout(() => {
+                setTimeout(
+                    () => {
 
-                    nextStepButton.innerHTML = `
-                        Next step
-                        <i class="fa-solid fa-arrow-right"></i>
-                    `;
+                        nextStepButton.innerHTML = `
+                            Next step
+                            <i class="fa-solid fa-arrow-right"></i>
+                        `;
 
-                }, 1200);
+                    },
+                    1200
+                );
 
             }
         );
@@ -466,9 +2283,6 @@ document.addEventListener("DOMContentLoaded", () => {
             "click",
             () => {
 
-                /*
-                 * Check if search already exists
-                 */
                 let searchBox =
                     document.querySelector(
                         ".viability-search-box"
@@ -481,6 +2295,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         "active"
                     );
 
+
                     if (
                         searchBox.classList.contains(
                             "active"
@@ -488,28 +2303,33 @@ document.addEventListener("DOMContentLoaded", () => {
                     ) {
 
                         searchBox
-                            .querySelector("input")
+                            .querySelector(
+                                "input"
+                            )
                             ?.focus();
 
                     }
+
 
                     return;
 
                 }
 
 
-                /*
-                 * Create search box
-                 */
                 searchBox =
-                    document.createElement("div");
+                    document.createElement(
+                        "div"
+                    );
+
 
                 searchBox.className =
                     "viability-search-box";
 
 
                 searchBox.innerHTML = `
+
                     <div class="search-inner">
+
                         <i class="fa-solid fa-magnifying-glass"></i>
 
                         <input
@@ -523,9 +2343,13 @@ document.addEventListener("DOMContentLoaded", () => {
                             class="close-search"
                             aria-label="Close search"
                         >
+
                             <i class="fa-solid fa-xmark"></i>
+
                         </button>
+
                     </div>
+
                 `;
 
 
@@ -534,19 +2358,22 @@ document.addEventListener("DOMContentLoaded", () => {
                 );
 
 
-                requestAnimationFrame(() => {
+                requestAnimationFrame(
+                    () => {
 
-                    searchBox.classList.add(
-                        "active"
-                    );
+                        searchBox.classList.add(
+                            "active"
+                        );
 
-                });
+                    }
+                );
 
 
                 const input =
                     searchBox.querySelector(
                         "input"
                     );
+
 
                 const closeButton =
                     searchBox.querySelector(
@@ -565,48 +2392,15 @@ document.addEventListener("DOMContentLoaded", () => {
                             "active"
                         );
 
-                        setTimeout(() => {
-                            searchBox.remove();
-                        }, 250);
 
-                    }
-                );
+                        setTimeout(
+                            () => {
 
+                                searchBox.remove();
 
-                /*
-                 * Close when pressing Escape
-                 */
-                document.addEventListener(
-                    "keydown",
-                    function searchEscape(event) {
-
-                        if (
-                            event.key === "Escape"
-                        ) {
-
-                            searchBox.classList.remove(
-                                "active"
-                            );
-
-                            setTimeout(() => {
-
-                                if (
-                                    document.body.contains(
-                                        searchBox
-                                    )
-                                ) {
-                                    searchBox.remove();
-                                }
-
-                            }, 250);
-
-
-                            document.removeEventListener(
-                                "keydown",
-                                searchEscape
-                            );
-
-                        }
+                            },
+                            250
+                        );
 
                     }
                 );
@@ -627,10 +2421,6 @@ document.addEventListener("DOMContentLoaded", () => {
             "click",
             () => {
 
-                /*
-                 * If a notification panel already
-                 * exists, toggle it.
-                 */
                 let notificationPanel =
                     document.querySelector(
                         ".viability-notification-panel"
@@ -648,11 +2438,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
 
 
-                /*
-                 * Create notification panel
-                 */
                 notificationPanel =
-                    document.createElement("div");
+                    document.createElement(
+                        "div"
+                    );
 
 
                 notificationPanel.className =
@@ -660,10 +2449,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
                 notificationPanel.innerHTML = `
+
                     <div class="notification-panel-header">
+
                         <div>
-                            <span>VENTUREIQ</span>
-                            <strong>Notifications</strong>
+
+                            <span>
+                                VENTUREIQ
+                            </span>
+
+                            <strong>
+                                Notifications
+                            </strong>
+
                         </div>
 
                         <button
@@ -671,36 +2469,70 @@ document.addEventListener("DOMContentLoaded", () => {
                             class="close-notifications"
                             aria-label="Close notifications"
                         >
+
                             <i class="fa-solid fa-xmark"></i>
+
                         </button>
+
                     </div>
 
+
                     <div class="notification-item">
+
                         <div class="notification-item-icon">
+
                             <i class="fa-solid fa-gauge-high"></i>
+
                         </div>
 
                         <div>
-                            <strong>Viability analysis ready</strong>
-                            <span>Caretroid received a score of 82%.</span>
+
+                            <strong>
+                                Viability assessment ready
+                            </strong>
+
+                            <span>
+                                Complete an assessment to generate your startup signal.
+                            </span>
+
                         </div>
+
                     </div>
+
 
                     <div class="notification-item">
+
                         <div class="notification-item-icon">
+
                             <i class="fa-solid fa-chart-line"></i>
+
                         </div>
 
                         <div>
-                            <strong>Market signal detected</strong>
-                            <span>Strong demand signals were identified.</span>
+
+                            <strong>
+                                Market signal detected
+                            </strong>
+
+                            <span>
+                                Review your startup intelligence signals.
+                            </span>
+
                         </div>
+
                     </div>
+
 
                     <div class="notification-empty">
+
                         <i class="fa-regular fa-bell"></i>
-                        <span>You're all caught up.</span>
+
+                        <span>
+                            You're all caught up.
+                        </span>
+
                     </div>
+
                 `;
 
 
@@ -709,13 +2541,15 @@ document.addEventListener("DOMContentLoaded", () => {
                 );
 
 
-                requestAnimationFrame(() => {
+                requestAnimationFrame(
+                    () => {
 
-                    notificationPanel.classList.add(
-                        "active"
-                    );
+                        notificationPanel.classList.add(
+                            "active"
+                        );
 
-                });
+                    }
+                );
 
 
                 const closeNotifications =
@@ -769,7 +2603,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
                 menu =
-                    document.createElement("div");
+                    document.createElement(
+                        "div"
+                    );
 
 
                 menu.className =
@@ -777,49 +2613,76 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
                 menu.innerHTML = `
+
                     <div class="user-menu-header">
+
                         <div class="user-menu-avatar">
                             S
                         </div>
 
                         <div>
-                            <strong>Sampada</strong>
-                            <span>Founder workspace</span>
+
+                            <strong>
+                                Sampada
+                            </strong>
+
+                            <span>
+                                Founder workspace
+                            </span>
+
                         </div>
+
                     </div>
 
+
                     <button type="button">
+
                         <i class="fa-solid fa-user"></i>
+
                         Profile
+
                     </button>
+
 
                     <button type="button">
+
                         <i class="fa-solid fa-sliders"></i>
+
                         Settings
+
                     </button>
 
-                    <button type="button" class="logout-option">
+
+                    <button
+                        type="button"
+                        class="logout-option"
+                    >
+
                         <i class="fa-solid fa-arrow-right-from-bracket"></i>
+
                         Log out
+
                     </button>
+
                 `;
 
 
-                document.body.appendChild(menu);
+                document.body.appendChild(
+                    menu
+                );
 
 
-                requestAnimationFrame(() => {
+                requestAnimationFrame(
+                    () => {
 
-                    menu.classList.add(
-                        "active"
-                    );
+                        menu.classList.add(
+                            "active"
+                        );
 
-                });
+                    }
+                );
 
 
-                /*
-                 * Logout button
-                 */
                 const logout =
                     menu.querySelector(
                         ".logout-option"
@@ -836,12 +2699,10 @@ document.addEventListener("DOMContentLoaded", () => {
                             );
 
 
-                        if (confirmLogout) {
+                        if (
+                            confirmLogout
+                        ) {
 
-                            /*
-                             * Change this path if your
-                             * login page is located elsewhere.
-                             */
                             window.location.href =
                                 "../login.html";
 
@@ -860,41 +2721,50 @@ document.addEventListener("DOMContentLoaded", () => {
        FACTOR CARD INTERACTION
     ===================================================== */
 
-    const factorCards =
-        document.querySelectorAll(
-            ".factor-card"
-        );
+    function setupFactorCards() {
+
+        const factorCards =
+            document.querySelectorAll(
+                ".factor-card"
+            );
 
 
-    factorCards.forEach(card => {
+        factorCards.forEach(
+            card => {
 
-        card.addEventListener(
-            "click",
-            () => {
+                card.addEventListener(
+                    "click",
+                    () => {
 
-                /*
-                 * Remove selected state
-                 */
-                factorCards.forEach(item => {
+                        document
+                            .querySelectorAll(
+                                ".factor-card"
+                            )
+                            .forEach(
+                                item => {
 
-                    item.classList.remove(
-                        "selected"
-                    );
+                                    item.classList.remove(
+                                        "selected"
+                                    );
 
-                });
+                                }
+                            );
 
 
-                /*
-                 * Add selected state
-                 */
-                card.classList.add(
-                    "selected"
+                        card.classList.add(
+                            "selected"
+                        );
+
+                    }
                 );
 
             }
         );
 
-    });
+    }
+
+
+    setupFactorCards();
 
 
     /* =====================================================
@@ -907,62 +2777,58 @@ document.addEventListener("DOMContentLoaded", () => {
         );
 
 
-    navItems.forEach(item => {
+    navItems.forEach(
+        item => {
 
-        item.addEventListener(
-            "click",
-            function(event) {
+            item.addEventListener(
+                "click",
+                function(event) {
 
-                const href =
-                    this.getAttribute("href");
-
-
-                /*
-                 * Only prevent navigation
-                 * for placeholder links.
-                 */
-                if (
-                    !href ||
-                    href === "#"
-                ) {
-
-                    event.preventDefault();
-
-                }
+                    const href =
+                        this.getAttribute(
+                            "href"
+                        );
 
 
-                /*
-                 * Active state
-                 */
-                navItems.forEach(nav => {
+                    if (
+                        !href ||
+                        href === "#"
+                    ) {
 
-                    nav.classList.remove(
+                        event.preventDefault();
+
+                    }
+
+
+                    navItems.forEach(
+                        nav => {
+
+                            nav.classList.remove(
+                                "active"
+                            );
+
+                        }
+                    );
+
+
+                    this.classList.add(
                         "active"
                     );
 
-                });
 
+                    if (
+                        window.innerWidth <= 900
+                    ) {
 
-                this.classList.add(
-                    "active"
-                );
+                        closeSidebar();
 
-
-                /*
-                 * Close mobile sidebar
-                 */
-                if (
-                    window.innerWidth <= 900
-                ) {
-
-                    closeSidebar();
+                    }
 
                 }
+            );
 
-            }
-        );
-
-    });
+        }
+    );
 
 
     /* =====================================================
@@ -987,14 +2853,17 @@ document.addEventListener("DOMContentLoaded", () => {
                 `;
 
 
-                setTimeout(() => {
+                setTimeout(
+                    () => {
 
-                    upgradeButton.innerHTML = `
-                        Explore
-                        <i class="fa-solid fa-arrow-right"></i>
-                    `;
+                        upgradeButton.innerHTML = `
+                            Explore
+                            <i class="fa-solid fa-arrow-right"></i>
+                        `;
 
-                }, 1200);
+                    },
+                    1200
+                );
 
             }
         );
@@ -1039,15 +2908,6 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
         }
-    );
-
-
-    /* =====================================================
-       CONSOLE MESSAGE
-    ===================================================== */
-
-    console.log(
-        "VentureIQ Viability Score initialized successfully."
     );
 
 });

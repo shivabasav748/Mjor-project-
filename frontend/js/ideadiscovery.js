@@ -9,6 +9,8 @@
    is cleared only when that "request" resolves (or fails).
 ========================================================= */
 
+import { recordFeatureActivity } from "./feature-activity.js";
+
 document.addEventListener("DOMContentLoaded", () => {
 
     "use strict";
@@ -1005,6 +1007,18 @@ document.addEventListener("DOMContentLoaded", () => {
             animateRadarIn();
             revealResults();
             scrollToEl(resultsSection);
+
+            const averageScore = Math.round(
+                ideas.reduce((sum, idea) => sum + idea.score, 0) / ideas.length
+            );
+            recordFeatureActivity({
+                featureKey: "idea-discovery",
+                title: "Idea discovery completed",
+                summary: `${ideas.length} illustrative opportunities reviewed for ${selections.domain}.`,
+                score: averageScore
+            }).catch((error) => {
+                console.error("Unable to save idea discovery activity:", error);
+            });
         } catch (err) {
             if (window.console) console.error("Idea Discovery render failed:", err);
             showError();

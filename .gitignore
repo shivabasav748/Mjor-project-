@@ -1,39 +1,60 @@
-# Node modules
-frontend/node_modules/
 
-# Build artifacts and caches
-frontend/.vite/
-frontend/node_modules/
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
 
-# Python env and caches
-backend/.venv/
-backend/__pycache__/
-backend/*.pyc
+# Python virtual environments
+.venv/
+venv/
+**/.venv/
+**/venv/
+
+# Python cache and compiled files
 __pycache__/
-*.pyc
+**/__pycache__/
+*.py[cod]
+*$py.class
 
-# Local database and secrets
-backend/ventureiq.db
-backend/.env
+# Node dependencies
+node_modules/
+**/node_modules/
 
-# Logs and temporary output
+# Build and tool caches
+.vite/
+**/.vite/
+.pytest_cache/
+.mypy_cache/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs and temporary files
 *.log
 err.txt
 error.txt
 out.txt
 output.txt
-.env
-.env.local
-.env.*.local
 
+# OS files
+.DS_Store
+Thumbs.db
 
+# Flutter generated files
+mobile/.dart_tool/
+mobile/build/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.idea/
+mobile/android/local.properties
+mobile/ios/Flutter/Generated.xcconfig
+mobile/ios/Flutter/flutter_export_environment.sh
+mobile/ios/Flutter/ephemeral/
 
-
-
-
-
-
-
-
-
-
+# ML generated files
+ml/**/__pycache__/
+*.pyc
+# Externally sourced datasets - exclude until redistribution permission is confirmed
+ml/dataset/

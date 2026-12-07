@@ -2082,6 +2082,19 @@
       if (error) {
         console.error('Idea save error:', error);
         alert('The validation report was generated, but the idea could not be saved. Check your Supabase ideas table permissions.');
+        return;
+      }
+
+      try {
+        const { recordFeatureActivity } = await import('../js/feature-activity.js');
+        await recordFeatureActivity({
+          featureKey: 'idea-validation',
+          title: 'Idea validation completed',
+          summary: `${report.startupName} received a validation score of ${report.overallScore}/100.`,
+          score: report.overallScore
+        });
+      } catch (activityError) {
+        console.error('Idea validation was saved, but dashboard activity could not be synced:', activityError);
       }
     }
 

@@ -4,6 +4,10 @@
 ========================================================= */
 
 import { supabase } from "../config/supabase.js";
+import {
+    getFeatureActivityStorageKey,
+    readFeatureActivities
+} from "./feature-activity.js";
 
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -48,6 +52,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     ===================================================== */
 
     let currentUser = null;
+    let featureActivities = [];
+    let legacyActivities = [];
 
 
     /* =====================================================
@@ -108,6 +114,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         await loadDashboard();
 
+        loadFeatureActivities();
+        window.addEventListener("storage", handleFeatureActivityChange);
+        window.addEventListener("ventureiq:feature-activity", handleFeatureActivityChange);
+
 
         /* =================================================
            REALTIME DATABASE UPDATES
@@ -148,7 +158,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                 loadIdeas(),
                 loadAnalyses(),
                 loadRoadmap(),
-                loadActivities()
+                loadActivities(),
+                loadFeatureActivities()
             ]);
 
 
@@ -910,6 +921,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                 error
             );
 
+            updateMarketOpportunityChart([]);
+            updateCompetitiveLandscape([]);
+            updateSavedInsights([]);
+            showAnalysisSectionError();
             return;
         }
 
@@ -917,6 +932,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         const analysisList =
             analyses || [];
 
+        updateMarketOpportunityChart(analysisList);
+        updateCompetitiveLandscape(analysisList);
+        updateSavedInsights(analysisList);
 
         updateMarketSignals(
             analysisList
@@ -927,6 +945,432 @@ document.addEventListener("DOMContentLoaded", async () => {
             analysisList
         );
 
+    }
+
+
+    function updateMarketOpportunityChart(analyses) {
+        const chart = document.querySelector(".market-chart");
+        const line = chart?.querySelector(".market-line");
+        const area = chart?.querySelector(".market-area");
+        const labels = document.getElementById("marketChartLabels");
+        const empty = document.getElementById("marketChartEmpty");
+        const source = document.getElementById("marketChartSource");
+        const tip = document.getElementById("marketTip");
+
+        if (!chart || !line || !area || !labels || !empty) {
+            return;
+        }
+
+        const points = analyses
+            .filter(analysis =>
+                analysis.market_opportunity !== null &&
+                analysis.market_opportunity !== undefined &&
+                analysis.market_opportunity !== ""
+            )
+            .map(analysis => ({
+                score: Number(analysis.market_opportunity),
+                createdAt: analysis.created_at
+            }))
+            .filter(point =>
+                Number.isFinite(point.score) &&
+                point.score >= 0 &&
+                point.score <= 100
+            )
+            .slice(0, 5)
+            .reverse();
+
+        chart.querySelectorAll(".market-point").forEach(point => point.remove());
+        line.setAttribute("points", "");
+        area.setAttribute("d", "");
+        labels.replaceChildren();
+        if (tip) {
+            tip.classList.remove("is-visible");
+        }
+
+        if (!points.length) {
+            empty.textContent =
+                "No saved market opportunity scores yet. Complete and save a market analysis first.";
+            empty.hidden = false;
+            chart.setAttribute(
+                "aria-label",
+                "No market opportunity scores are available from saved analyses"
+            );
+            if (source) {
+                source.textContent = "No saved market data";
+            }
+            return;
+        }
+
+        empty.hidden = true;
+        const coordinates = points.map((point, index) => {
+            const x = points.length === 1
+                ? 260
+                : 20 + (480 * index) / (points.length - 1);
+            const y = 200 - (point.score * 1.8);
+
+            const circle = document.createElementNS(
+                "http://www.w3.org/2000/svg",
+                "circle"
+            );
+            circle.setAttribute("class", "market-point");
+            circle.setAttribute("cx", x.toFixed(1));
+            circle.setAttribute("cy", y.toFixed(1));
+            circle.setAttribute("r", "4.5");
+            circle.setAttribute("tabindex", "0");
+            circle.setAttribute("data-value", `Market opportunity: ${point.score}/100`);
+            circle.setAttribute(
+                "data-label",
+                formatMarketAnalysisDate(point.createdAt)
+            );
+            line.parentNode.insertBefore(circle, line.nextSibling);
+
+            const label = document.createElement("span");
+            label.textContent = formatMarketAnalysisDate(point.createdAt);
+            labels.append(label);
+
+            return { x, y };
+        });
+
+        const linePoints = coordinates
+            .map(point => `${point.x.toFixed(1)},${point.y.toFixed(1)}`)
+            .join(" ");
+        line.setAttribute("points", linePoints);
+
+        if (coordinates.length > 1) {
+            const first = coordinates[0];
+            const last = coordinates[coordinates.length - 1];
+            area.setAttribute(
+                "d",
+                `M${linePoints.replace(/ /g, " L")} L${last.x.toFixed(1)},200 L${first.x.toFixed(1)},200 Z`
+            );
+        }
+
+        chart.setAttribute(
+            "aria-label",
+            `Market opportunity scores from ${points.length} saved market ${points.length === 1 ? "analysis" : "analyses"}`
+        );
+        if (source) {
+            source.textContent =
+                `${points.length} saved market ${points.length === 1 ? "score" : "scores"}`;
+        }
+
+        window.dispatchEvent(new Event("ventureiq:market-chart-updated"));
+    }
+
+
+    function formatMarketAnalysisDate(timestamp) {
+        if (!timestamp) {
+            return "Saved analysis";
+        }
+
+        const date = new Date(timestamp);
+        return Number.isNaN(date.getTime())
+            ? "Saved analysis"
+            : date.toLocaleDateString();
+    }
+
+
+    function updateCompetitiveLandscape(analyses) {
+        const points = document.getElementById("competitivePoints");
+        const empty = document.getElementById("competitiveEmpty");
+        const legend = document.getElementById("competitiveLegend");
+        const source = document.getElementById("competitiveSource");
+
+        if (!points || !empty || !legend) {
+            return;
+        }
+
+        const competitors = [];
+        const seenNames = new Set();
+
+        function addCompetitors(value, allowNameString = false) {
+            if (Array.isArray(value)) {
+                value.forEach(item => addCompetitors(item, true));
+                return;
+            }
+
+            if (typeof value === "string") {
+                if (/^[\s]*[\[{]/.test(value)) {
+                    try {
+                        addCompetitors(JSON.parse(value));
+                    } catch (error) {
+                        console.warn("Saved competitor data could not be parsed:", error);
+                    }
+                    return;
+                }
+
+                if (allowNameString) {
+                    addCompetitors({ name: value });
+                }
+                return;
+            }
+
+            if (!value || typeof value !== "object") {
+                return;
+            }
+
+            if (typeof value.name === "string" && value.name.trim()) {
+                const name = value.name.trim();
+                if (
+                    /^competitor\s+[a-z]$/i.test(name) ||
+                    seenNames.has(name.toLowerCase())
+                ) {
+                    return;
+                }
+
+                seenNames.add(name.toLowerCase());
+                competitors.push({
+                    name,
+                    innovation: readCompetitorScore(
+                        value,
+                        ["innovationScore", "innovation_score"]
+                    ),
+                    reach: readCompetitorScore(
+                        value,
+                        ["presenceScore", "presence_score"]
+                    )
+                });
+                return;
+            }
+
+            Object.entries(value).forEach(([nestedKey, nestedValue]) => {
+                if (/competitor/i.test(nestedKey)) {
+                    addCompetitors(nestedValue);
+                }
+            });
+        }
+
+        analyses.forEach(analysis => {
+            Object.entries(analysis).forEach(([key, value]) => {
+                if (!/competitor/i.test(key)) {
+                    return;
+                }
+
+                addCompetitors(value, Array.isArray(value));
+            });
+        });
+
+        points.replaceChildren();
+        legend.replaceChildren();
+
+        if (!competitors.length) {
+            empty.textContent =
+                "No saved competitor analysis is available yet. Complete and save a competitor analysis first.";
+            empty.hidden = false;
+            if (source) {
+                source.textContent = "No saved competitor data";
+            }
+            return;
+        }
+
+        const canPlot = competitors.some(competitor =>
+            competitor.innovation !== null && competitor.reach !== null
+        );
+
+        competitors.forEach(competitor => {
+            const legendItem = document.createElement("span");
+            legendItem.textContent = competitor.name;
+            legend.append(legendItem);
+
+            if (
+                competitor.innovation === null ||
+                competitor.reach === null
+            ) {
+                return;
+            }
+
+            const dot = document.createElement("div");
+            dot.className = "lm-dot";
+            dot.style.left = `${competitor.innovation}%`;
+            dot.style.top = `${100 - competitor.reach}%`;
+            dot.setAttribute("aria-label", competitor.name);
+
+            const popup = document.createElement("span");
+            popup.className = "lm-pop";
+            popup.textContent = competitor.name;
+            dot.append(popup);
+            points.append(dot);
+        });
+
+        empty.textContent = canPlot
+            ? ""
+            : "Competitor names are saved, but positioning scores are not available.";
+        empty.hidden = canPlot;
+        if (source) {
+            source.textContent =
+                `${competitors.length} saved competitor${competitors.length === 1 ? "" : "s"}`;
+        }
+    }
+
+
+    function readCompetitorScore(competitor, keys) {
+        const key = keys.find(name => competitor?.[name] !== null &&
+            competitor?.[name] !== undefined &&
+            competitor?.[name] !== "");
+        if (!key) {
+            return null;
+        }
+
+        const score = Number(competitor[key]);
+        return Number.isFinite(score) && score >= 0 && score <= 100
+            ? score
+            : null;
+    }
+
+
+    function updateSavedInsights(analyses) {
+        const grid = document.getElementById("aiInsightGrid");
+        const empty = document.getElementById("aiInsightsEmpty");
+        const source = document.getElementById("aiInsightsSource");
+
+        if (!grid || !empty) {
+            return;
+        }
+
+        const insights = [];
+        const seen = new Set();
+        const insightKeyPattern =
+            /(insight|recommend|risk|opportunit|summary|challenge|outlook|market.?condition)/i;
+
+        function addInsight(title, description, sourceKey) {
+            const text = typeof description === "string"
+                ? description.trim()
+                : "";
+            if (!text) {
+                return;
+            }
+
+            const identity = `${title}\n${text}`.toLowerCase();
+            if (seen.has(identity)) {
+                return;
+            }
+            seen.add(identity);
+            insights.push({
+                title: typeof title === "string" && title.trim()
+                    ? title.trim()
+                    : sourceKey.replace(/[_-]+/g, " "),
+                description: text,
+                source: sourceKey.replace(/[_-]+/g, " ")
+            });
+        }
+
+        function collectInsights(value, sourceKey) {
+            if (typeof value === "string") {
+                addInsight("", value, sourceKey);
+                return;
+            }
+
+            if (Array.isArray(value)) {
+                value.forEach(item => collectInsights(item, sourceKey));
+                return;
+            }
+
+            if (!value || typeof value !== "object") {
+                return;
+            }
+
+            const title =
+                typeof value.title === "string"
+                    ? value.title
+                    : typeof value.name === "string"
+                        ? value.name
+                        : "";
+            const description = [
+                value.description,
+                value.desc,
+                value.detail,
+                value.text,
+                value.summary,
+                value.content,
+                value.recommendation,
+                value.insight
+            ].find(item => typeof item === "string" && item.trim());
+
+            if (description) {
+                addInsight(title, description, sourceKey);
+                return;
+            }
+
+            Object.entries(value).forEach(([nestedKey, nestedValue]) => {
+                if (insightKeyPattern.test(nestedKey)) {
+                    collectInsights(nestedValue, nestedKey);
+                }
+            });
+        }
+
+        analyses.forEach(analysis => {
+            Object.entries(analysis).forEach(([key, value]) => {
+                if (insightKeyPattern.test(key)) {
+                    collectInsights(value, key);
+                }
+            });
+        });
+
+        grid.replaceChildren();
+
+        if (!insights.length) {
+            empty.textContent =
+                "No saved AI insights are available. Complete and save an analysis that includes insights or recommendations.";
+            grid.append(empty);
+            if (source) {
+                source.textContent = "No saved insights";
+            }
+            return;
+        }
+
+        insights.slice(0, 6).forEach(insight => {
+            const card = document.createElement("article");
+            card.className = "ai-insight-card";
+            card.innerHTML =
+                `<div class="aii-top"><span class="aii-icon"><i class="fa-solid fa-lightbulb"></i></span><span class="priority">${escapeHTML(insight.source)}</span></div>` +
+                `<h4>${escapeHTML(insight.title)}</h4>` +
+                `<p>${escapeHTML(insight.description)}</p>`;
+            grid.append(card);
+        });
+
+        if (source) {
+            source.textContent =
+                `${insights.length} saved insight${insights.length === 1 ? "" : "s"}`;
+        }
+    }
+
+
+    function showAnalysisSectionError() {
+        const chartEmpty = document.getElementById("marketChartEmpty");
+        const competitiveEmpty = document.getElementById("competitiveEmpty");
+        const insightGrid = document.getElementById("aiInsightGrid");
+
+        if (chartEmpty) {
+            chartEmpty.textContent = "Unable to load saved market analyses.";
+            chartEmpty.hidden = false;
+        }
+        if (competitiveEmpty) {
+            competitiveEmpty.textContent = "Unable to load saved competitor analyses.";
+            competitiveEmpty.hidden = false;
+        }
+        if (insightGrid) {
+            insightGrid.textContent = "Unable to load saved AI insights.";
+        }
+        ["marketChartSource", "competitiveSource", "aiInsightsSource"]
+            .forEach(id => {
+                const source = document.getElementById(id);
+                if (source) {
+                    source.textContent = "Data unavailable";
+                }
+            });
+        const marketRecordCount =
+            document.getElementById("marketRecordCount");
+        if (marketRecordCount) {
+            marketRecordCount.textContent = "Unavailable";
+        }
+        const marketCard =
+            document.querySelectorAll(".overview-card")[2];
+        const marketDescription =
+            marketCard?.querySelector("small");
+        if (marketDescription) {
+            marketDescription.textContent =
+                "Unable to load saved market analyses.";
+        }
     }
 
 
@@ -973,6 +1417,14 @@ document.addEventListener("DOMContentLoaded", async () => {
                 "small"
             );
 
+        const recordCount =
+            document.getElementById("marketRecordCount");
+
+        if (recordCount) {
+            recordCount.textContent = analyses.length
+                ? `${analyses.length} saved`
+                : "No data";
+        }
 
         if (value) {
 
@@ -1294,6 +1746,11 @@ document.addEventListener("DOMContentLoaded", async () => {
                 error
             );
 
+            updateRoadmap(
+                null,
+                null,
+                "Unable to load saved roadmap data."
+            );
             return;
         }
 
@@ -1305,7 +1762,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!roadmap) {
 
             updateRoadmap(
-                0,
+                null,
                 null
             );
 
@@ -1327,7 +1784,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     function updateRoadmap(
         progress,
-        roadmap
+        roadmap,
+        errorMessage = null
     ) {
 
         const cards =
@@ -1345,10 +1803,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
 
-        const percentage =
-            Math.round(
-                Number(progress) || 0
-            );
+        const hasProgress =
+            progress !== null &&
+            progress !== undefined &&
+            progress !== "" &&
+            Number.isFinite(Number(progress)) &&
+            Number(progress) >= 0 &&
+            Number(progress) <= 100;
+
+        const percentage = hasProgress
+            ? Math.round(Number(progress))
+            : null;
 
 
         const value =
@@ -1368,11 +1833,23 @@ document.addEventListener("DOMContentLoaded", async () => {
                 "small"
             );
 
+        const roadmapStatus =
+            document.getElementById("roadmapRecordStatus");
+
+        if (roadmapStatus) {
+            roadmapStatus.textContent = errorMessage
+                ? "Unavailable"
+                : roadmap
+                    ? "Saved"
+                    : "No roadmap";
+        }
+
 
         if (value) {
 
-            value.innerHTML =
-                `${percentage}<span>%</span>`;
+            value.innerHTML = percentage === null
+                ? "—"
+                : `${percentage}<span>%</span>`;
 
         }
 
@@ -1380,29 +1857,97 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (bar) {
 
             bar.style.width =
-                `${percentage}%`;
+                `${percentage ?? 0}%`;
 
         }
 
 
         if (small) {
 
-            if (roadmap?.next_milestone) {
+            if (errorMessage) {
+                small.textContent = errorMessage;
+            } else if (!roadmap) {
+                small.textContent = "No saved roadmap yet";
+            } else if (
+                typeof roadmap.next_milestone === "string" &&
+                roadmap.next_milestone.trim()
+            ) {
 
                 small.textContent =
-                    `Next: ${roadmap.next_milestone}`;
+                    `Next: ${roadmap.next_milestone.trim()}`;
 
             } else {
 
                 small.textContent =
-                    percentage > 0
-                        ? "Roadmap in progress"
-                        : "Create a roadmap to get started";
+                    percentage === null
+                        ? "Saved roadmap has no progress value"
+                        : "Progress from saved roadmap";
 
             }
 
         }
 
+        const track =
+            document.getElementById("executionRoadmapTrack");
+
+        if (!track) {
+            return;
+        }
+
+        track.replaceChildren();
+
+        if (errorMessage) {
+            setRoadmapStatus(track, errorMessage);
+            return;
+        }
+
+        if (!roadmap) {
+            setRoadmapStatus(
+                track,
+                "No saved roadmap yet. Create and save a roadmap to see progress here."
+            );
+            return;
+        }
+
+        const milestone = typeof roadmap.next_milestone === "string"
+            ? roadmap.next_milestone.trim()
+            : "";
+
+        if (!milestone && percentage === null) {
+            setRoadmapStatus(
+                track,
+                "A saved roadmap exists, but it has no saved progress or next milestone."
+            );
+            return;
+        }
+
+        const step = document.createElement("div");
+        step.className = "exec-step current";
+
+        const dot = document.createElement("span");
+        dot.className = "exec-dot";
+        dot.textContent = milestone ? ">" : `${percentage}%`;
+
+        const title = document.createElement("strong");
+        title.textContent = milestone ? "Next milestone" : "Saved roadmap progress";
+
+        const detail = document.createElement("small");
+        detail.textContent = milestone
+            ? milestone
+            : `${percentage}% recorded`;
+
+        step.append(dot, title, detail);
+        track.append(step);
+
+    }
+
+
+    function setRoadmapStatus(track, message) {
+        const status = document.createElement("p");
+        status.className = "demo-note";
+        status.setAttribute("role", "status");
+        status.textContent = message;
+        track.append(status);
     }
 
 
@@ -1436,10 +1981,72 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
 
-        updateActivities(
-            activities || []
-        );
+        legacyActivities = activities || [];
+        renderRecentActivities();
 
+    }
+
+
+    function loadFeatureActivities() {
+
+        const summary =
+            document.getElementById("featureActivitySummary");
+
+        try {
+            featureActivities =
+                readFeatureActivities(currentUser.id);
+
+            if (summary) {
+                const latestActivity = featureActivities[0];
+                summary.textContent = featureActivities.length
+                    ? `${featureActivities.length} recent feature ${featureActivities.length === 1 ? "summary" : "summaries"}${latestActivity ? ` · Latest: ${latestActivity.summary}` : ""}`
+                    : "Complete a feature to see its summary here.";
+            }
+        } catch (error) {
+            console.error("Feature activity loading error:", error);
+            if (summary) {
+                summary.textContent = "Unable to load feature summaries from this browser.";
+            }
+        }
+
+        renderRecentActivities();
+    }
+
+
+    function handleFeatureActivityChange(event) {
+        if (
+            event.type === "storage" &&
+            event.key !== getFeatureActivityStorageKey(currentUser.id)
+        ) {
+            return;
+        }
+
+        if (event.detail?.userId && event.detail.userId !== currentUser.id) {
+            return;
+        }
+
+        loadFeatureActivities();
+    }
+
+
+    function renderRecentActivities() {
+        const featureItems = featureActivities.map(activity => ({
+            activity_type: activity.feature_key,
+            title: activity.title,
+            description: activity.summary,
+            created_at: activity.created_at
+        }));
+
+        const activities = [
+            ...legacyActivities,
+            ...featureItems
+        ]
+            .sort((first, second) =>
+                new Date(second.created_at) - new Date(first.created_at)
+            )
+            .slice(0, 4);
+
+        updateActivities(activities);
     }
 
 
@@ -1557,6 +2164,27 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             competitor:
                 "fa-solid fa-users-viewfinder",
+
+            "idea-discovery":
+                "fa-regular fa-lightbulb",
+
+            "idea-validation":
+                "fa-solid fa-wand-magic-sparkles",
+
+            viability:
+                "fa-solid fa-gauge-high",
+
+            "market-intelligence":
+                "fa-solid fa-chart-line",
+
+            "competitor-analysis":
+                "fa-solid fa-users-viewfinder",
+
+            "strategic-intelligence":
+                "fa-solid fa-chess",
+
+            "execution-roadmap":
+                "fa-solid fa-route",
 
             default:
                 "fa-regular fa-bell"
@@ -1785,7 +2413,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
                     }
                 )
-
 
                 /* -----------------------------------------
                    PROFILE
@@ -2443,7 +3070,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             var area = document.querySelector(".market-area");
             var wrap = document.querySelector(".market-chart-wrap");
             var tip = document.getElementById("marketTip");
-            var points = document.querySelectorAll(".market-point");
+            if (!wrap || !tip) return;
 
             if (line && !prefersReduced && typeof line.getTotalLength === "function") {
                 var len = line.getTotalLength();
@@ -2460,29 +3087,61 @@ document.addEventListener("DOMContentLoaded", async () => {
                 requestAnimationFrame(function () { area.classList.add("viq-in"); });
             }
 
-            if (!wrap || !tip || !points.length) return;
+            if (wrap.dataset.tooltipBound === "true") return;
+            wrap.dataset.tooltipBound = "true";
 
-            points.forEach(function (pt) {
-                function show() {
+            function show(pt) {
+                if (!pt) return;
+                try {
                     var rect = wrap.getBoundingClientRect();
                     var pRect = pt.getBoundingClientRect();
-                    tip.innerHTML =
-                        "<strong>" + (pt.getAttribute("data-value") || "") + "</strong>" +
-                        (pt.getAttribute("data-label") || "");
+                    var value = document.createElement("strong");
+                    value.textContent = pt.getAttribute("data-value") || "";
+                    tip.replaceChildren(
+                        value,
+                        document.createTextNode(pt.getAttribute("data-label") || "")
+                    );
                     tip.style.left =
                         (pRect.left - rect.left + pRect.width / 2) + "px";
                     tip.style.top =
                         (pRect.top - rect.top - 10) + "px";
                     tip.classList.add("is-visible");
+                } catch (e) { /* no tooltip if layout is unavailable */ }
+            }
+
+            function hide(pt, relatedTarget) {
+                if (
+                    pt &&
+                    relatedTarget instanceof Element &&
+                    pt.contains(relatedTarget)
+                ) {
+                    return;
                 }
-                function hide() { tip.classList.remove("is-visible"); }
-                pt.addEventListener("mouseenter", show);
-                pt.addEventListener("mouseleave", hide);
-                pt.addEventListener("focus", show);
-                pt.addEventListener("blur", hide);
+                tip.classList.remove("is-visible");
+            }
+
+            wrap.addEventListener("pointerover", function (event) {
+                show(event.target.closest(".market-point"));
+            });
+            wrap.addEventListener("pointerout", function (event) {
+                hide(
+                    event.target.closest(".market-point"),
+                    event.relatedTarget
+                );
+            });
+            wrap.addEventListener("focusin", function (event) {
+                show(event.target.closest(".market-point"));
+            });
+            wrap.addEventListener("focusout", function (event) {
+                hide(
+                    event.target.closest(".market-point"),
+                    event.relatedTarget
+                );
             });
         } catch (e) { /* noop */ }
     }
+
+    window.addEventListener("ventureiq:market-chart-updated", initMarketChart);
 
     /* ---- Reveal-on-scroll ----------------------------- */
 

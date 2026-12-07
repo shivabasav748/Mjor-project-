@@ -1728,6 +1728,13 @@ body.light-theme .factor-bar {
     padding: 5px 21px 10px;
 }
 
+.activity-live-summary {
+    margin: 0 21px;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.5;
+}
+
 .activity-item {
     display: flex;
     align-items: center;

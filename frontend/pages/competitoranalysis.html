@@ -3800,6 +3800,16 @@ Report synthesized client-side by AURA Competitor Intelligence Engine.
         window.renderDashboard = function (report) {
           _origRender(report);
           try { ciRenderWorkspace(report); } catch (e) { console.error("Competitive workspace render failed:", e); }
+          import("../js/feature-activity.js").then(function (activityModule) {
+            return activityModule.recordFeatureActivity({
+              featureKey: "competitor-analysis",
+              title: "Competitor analysis completed",
+              summary: (report.inputs.startupName || "Startup") + " competitive advantage score: " + report.overallScore + "/100 (illustrative).",
+              score: report.overallScore
+            });
+          }).catch(function (error) {
+            console.error("Unable to save competitor analysis activity:", error);
+          });
         };
       }
       if (typeof window.runCompetitorEngine === "function") {

@@ -1,3 +1,5 @@
+import { recordFeatureActivity } from "./feature-activity.js";
+
 /* =========================================================
    VENTUREIQ — EXECUTION ROADMAP JAVASCRIPT
    Interactive roadmap, task progress, theme & sidebar
@@ -382,6 +384,20 @@ function saveTaskState() {
         STORAGE_KEY,
         JSON.stringify(taskState)
     );
+
+    const completedTasks = taskState.filter(task => task.completed).length;
+    const percentage = taskState.length
+        ? Math.round((completedTasks / taskState.length) * 100)
+        : 0;
+
+    recordFeatureActivity({
+        featureKey: "execution-roadmap",
+        title: "Roadmap progress updated",
+        summary: `${completedTasks} of ${taskState.length} milestones completed (${percentage}%).`,
+        score: percentage
+    }).catch(error => {
+        console.error("Unable to save roadmap activity:", error);
+    });
 
 }
 

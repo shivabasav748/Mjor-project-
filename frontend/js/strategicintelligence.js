@@ -1,3 +1,5 @@
+import { recordFeatureActivity } from "./feature-activity.js";
+
 /* =========================================================
    VENTUREIQ — STRATEGIC INTELLIGENCE JAVASCRIPT
    ========================================================= */
@@ -587,6 +589,14 @@ function startAnalysis(button) {
             "Analysis updated",
             "Your strategic intelligence is now refreshed."
         );
+
+        recordFeatureActivity({
+            featureKey: "strategic-intelligence",
+            title: "Strategic intelligence refreshed",
+            summary: "Strategic signals and recommendations were refreshed."
+        }).catch(error => {
+            console.error("Unable to save strategic intelligence activity:", error);
+        });
 
     }, 2200);
 

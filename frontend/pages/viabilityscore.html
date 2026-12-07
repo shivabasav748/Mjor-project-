@@ -581,10 +581,97 @@
 
 
                 <!-- =================================================
+                     VIABILITY ASSESSMENT FORM
+                ================================================== -->
+
+                <section class="assessment-card" aria-labelledby="assessmentTitle">
+                    <div class="section-heading assessment-heading">
+                        <div>
+                            <span class="panel-label">STARTUP ASSESSMENT</span>
+                            <h3 id="assessmentTitle">Build your viability signal</h3>
+                        </div>
+                        <span class="factor-note">All fields are used by the trained model</span>
+                    </div>
+
+                    <form id="viabilityForm" novalidate>
+                        <div class="form-section">
+                            <div class="form-section-title"><i class="fa-solid fa-building"></i><span>Startup Profile</span></div>
+                            <div class="form-grid">
+                                <label class="form-field form-field-wide">
+                                    <span>Startup category</span>
+                                    <select name="category_code" required>
+                                        <option value="">Select a category</option>
+                                        <option value="software">Software</option>
+                                        <option value="web">Web</option>
+                                        <option value="mobile">Mobile</option>
+                                        <option value="health">Health</option>
+                                        <option value="finance">Finance</option>
+                                        <option value="education">Education</option>
+                                        <option value="ecommerce">E-commerce</option>
+                                        <option value="hardware">Hardware</option>
+                                        <option value="biotech">Biotech</option>
+                                        <option value="cleantech">Clean technology</option>
+                                        <option value="games_video">Games and video</option>
+                                        <option value="other">Other</option>
+                                    </select>
+                                </label>
+                                <label class="form-field">
+                                    <span>Top startup recognition</span>
+                                    <select name="is_top500" required>
+                                        <option value="">Select one</option>
+                                        <option value="1">Yes</option>
+                                        <option value="0">No</option>
+                                    </select>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="form-section">
+                            <div class="form-section-title"><i class="fa-solid fa-chart-line"></i><span>Funding &amp; Growth</span></div>
+                            <div class="form-grid">
+                                <label class="form-field"><span>Total funding raised (USD)</span><input name="funding_total_usd" type="number" min="0" step="0.01" placeholder="e.g. 2500000" required></label>
+                                <label class="form-field"><span>Funding rounds</span><input name="funding_rounds" type="number" min="0" step="1" placeholder="e.g. 3" required></label>
+                                <label class="form-field"><span>Average funding participants</span><input name="avg_participants" type="number" min="0" step="0.1" placeholder="e.g. 4" required></label>
+                                <label class="form-field"><span>Business relationships</span><input name="relationships" type="number" min="0" step="1" placeholder="e.g. 8" required></label>
+                            </div>
+                        </div>
+
+                        <div class="form-section">
+                            <div class="form-section-title"><i class="fa-solid fa-route"></i><span>Startup Progress</span></div>
+                            <div class="form-grid">
+                                <label class="form-field"><span>Age at first funding (years)</span><input name="age_first_funding_year" type="number" min="0" step="0.01" placeholder="e.g. 1.5" required></label>
+                                <label class="form-field"><span>Age at latest funding (years)</span><input name="age_last_funding_year" type="number" min="0" step="0.01" placeholder="e.g. 4" required></label>
+                                <label class="form-field"><span>Age at first milestone (years)</span><input name="age_first_milestone_year" type="number" min="0" step="0.01" placeholder="e.g. 2.5" required></label>
+                                <label class="form-field"><span>Age at latest milestone (years)</span><input name="age_last_milestone_year" type="number" min="0" step="0.01" placeholder="e.g. 4.5" required></label>
+                                <label class="form-field"><span>Milestones achieved</span><input name="milestones" type="number" min="0" step="1" placeholder="e.g. 5" required></label>
+                            </div>
+                        </div>
+
+                        <div class="form-section">
+                            <div class="form-section-title"><i class="fa-solid fa-hand-holding-dollar"></i><span>Investment Support</span></div>
+                            <div class="checkbox-grid">
+                                <label class="checkbox-field"><input name="has_VC" type="checkbox"><span>VC funding</span></label>
+                                <label class="checkbox-field"><input name="has_angel" type="checkbox"><span>Angel investment</span></label>
+                                <label class="checkbox-field"><input name="has_roundA" type="checkbox"><span>Series A</span></label>
+                                <label class="checkbox-field"><input name="has_roundB" type="checkbox"><span>Series B</span></label>
+                                <label class="checkbox-field"><input name="has_roundC" type="checkbox"><span>Series C</span></label>
+                                <label class="checkbox-field"><input name="has_roundD" type="checkbox"><span>Series D</span></label>
+                            </div>
+                        </div>
+
+                        <div class="form-footer">
+                            <p id="formMessage" class="form-message" role="alert" aria-live="polite"></p>
+                            <button type="submit" class="primary-action" id="calculateButton"><i class="fa-solid fa-gauge-high"></i>Calculate Viability Score</button>
+                        </div>
+                    </form>
+                </section>
+
+
+                <!-- =================================================
                      SCORE + SUMMARY
                 ================================================== -->
 
-                <section class="score-overview">
+                <section class="score-overview analysis-results is-hidden" id="analysisResults" aria-live="polite">
 
 
                     <!-- SCORE CARD -->
@@ -654,22 +741,22 @@
 
                             <div class="score-status">
 
-                                <span class="score-badge">
-                                    STRONG POTENTIAL
+                                <span class="score-badge" id="scoreBadge">
+                                    AWAITING ASSESSMENT
                                 </span>
 
-                                <h4>
-                                    Your idea shows promising
-                                    startup potential.
+                                <h4 id="scoreHeadline">
+                                    Complete the assessment to see your signal.
                                 </h4>
 
-                                <p>
-                                    The current signals indicate
-                                    a healthy balance between
-                                    market opportunity, product
-                                    clarity and competitive
-                                    positioning.
+                                <p id="scoreDescription">
+                                    Your result will be based on patterns observed in historical startup data.
                                 </p>
+
+                                <div class="success-potential">
+                                    <span>Estimated Success Potential</span>
+                                    <strong id="successProbability">0%</strong>
+                                </div>
 
                             </div>
 
@@ -707,15 +794,12 @@
                             DECISION SUMMARY
                         </div>
 
-                        <h3>
-                            Strong potential
+                        <h3 id="summaryTitle">
+                            Assessment summary
                         </h3>
 
-                        <p>
-                            Caretroid demonstrates a solid
-                            foundation, with the strongest
-                            signals coming from its market
-                            opportunity and problem relevance.
+                        <p id="summaryDescription">
+                            Positive and negative model factors will appear here after calculation.
                         </p>
 
 
@@ -841,7 +925,7 @@
                     </div>
 
 
-                    <div class="factors-grid">
+                    <div class="factors-grid" id="factorsGrid">
 
 
                         <!-- IDEA STRENGTH -->
@@ -1078,7 +1162,7 @@
                      AI DECISION SIGNAL
                 ================================================== -->
 
-                <section class="decision-card">
+                <section class="decision-card analysis-results is-hidden" id="decisionResult">
 
 
                     <div class="decision-icon">
@@ -1094,16 +1178,12 @@
                             VENTUREIQ AI DECISION SIGNAL
                         </span>
 
-                        <h3>
-                            Proceed with focused validation.
+                        <h3 id="decisionTitle">
+                            Review the signal with focused validation.
                         </h3>
 
-                        <p>
-                            Your current score suggests that Caretroid
-                            is worth pursuing further. Focus next on
-                            validating customer demand, testing the
-                            prototype with real users and sharpening
-                            your differentiation against competitors.
+                        <p id="decisionDescription">
+                            This estimate should support decision-making, not replace it.
                         </p>
 
                     </div>
@@ -1168,7 +1248,7 @@
     ====================================================== -->
 
     <script type="module" src="../js/session-guard.js"></script>
-    <script src="../js/viabilityscore.js"></script>
+    <script type="module" src="../js/viabilityscore.js"></script>
 
     <script src="../js/quickhand.js" defer></script>
 </body>

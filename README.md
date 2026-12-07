@@ -57,6 +57,11 @@ both need to be running.
 - Growth suggestions screen
 - Fully responsive: sidebar nav on desktop, bottom tab bar on mobile
 
+The standalone feature pages under `frontend/pages` also show completed
+analysis summaries in the dashboard using browser storage. Summaries update
+across tabs in the same browser and are scoped to the signed-in user; they do
+not require a Supabase migration or sync to other devices.
+
 ## Wiring in the real AI (next step)
 
 Look for `# --- Plug point ---` comments in:
